@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5d4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Autocaravana Travel Planner</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+/* Layout: barra de pestañas inferior en móvil y superior en escritorio; una sola columna de tarjetas por día, mapa a pantalla completa. */
+:root{
+  --bg:#f1f4ef; --surface:#ffffff; --ink:#15221b; --muted:#5b6b62; --line:#d9e0d8;
+  --pine:#1f5d4a; --pine-ink:#ffffff; --sun:#d9622b; --sun-ink:#ffffff; --sky:#e4efe9;
+  --ok:#2f7d4f; --warn:#b7791f; --bad:#b3372b; --warnbg:#fbf0d9; --badbg:#f9e1de; --okbg:#dcefe2;
+  --font-display:'Space Grotesk',system-ui,sans-serif; --font-body:'Inter',system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1713; --surface:#18231d; --ink:#e8efe9; --muted:#9fb0a6; --line:#2a3a31;
+  --pine:#58b79a; --pine-ink:#0b1712; --sun:#f08a55; --sun-ink:#1d0e05; --sky:#1d2d25;
+  --ok:#6fcf93; --warn:#e6b450; --bad:#f08a7e; --warnbg:#33290f; --badbg:#3a1a16; --okbg:#173325; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1713; --surface:#18231d; --ink:#e8efe9; --muted:#9fb0a6; --line:#2a3a31;
+  --pine:#58b79a; --pine-ink:#0b1712; --sun:#f08a55; --sun-ink:#1d0e05; --sky:#1d2d25;
+  --ok:#6fcf93; --warn:#e6b450; --bad:#f08a7e; --warnbg:#33290f; --badbg:#3a1a16; --okbg:#173325; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance;line-height:1.15}
+a{color:var(--pine)}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:980px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 0 6px}
+.brand{font-family:var(--font-display);font-weight:700;font-size:1.05rem;letter-spacing:.01em;color:var(--pine)}
+.brand small{display:block;font:500 .7rem var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;background:var(--surface);border-top:1px solid var(--line);
+  padding:6px max(8px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-right,0px))}
+.tabbar button{flex:1;background:none;border:0;padding:10px 4px;border-radius:10px;color:var(--muted);font-weight:600;font-size:.82rem;cursor:pointer}
+.tabbar button[aria-current="true"]{color:var(--pine);background:var(--sky)}
+.tabbar button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+@media(min-width:760px){
+  body{padding-bottom:40px}
+  .tabbar{position:static;border:0;background:none;padding:0;gap:6px;max-width:980px;margin:0 auto 14px}
+  .tabbar button{flex:0 0 auto;padding:9px 16px;border:1px solid var(--line);background:var(--surface)}
+  .tabbar button[aria-current="true"]{border-color:var(--pine)}
+}
+.hero{background:var(--pine);color:var(--pine-ink);border-radius:18px;padding:22px 20px;margin:6px 0 16px}
+.hero h1{font-size:clamp(1.5rem,5vw,2.2rem)}
+.hero p{margin:8px 0 0;max-width:56ch;opacity:.92}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.grid>*{min-width:0}
+label.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:.85rem}
+label.f span.h{font-weight:400;color:var(--muted);font-size:.78rem}
+input[type=text],input[type=date],input[type=number],select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.chip span{display:inline-block;padding:8px 13px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:.85rem;font-weight:500}
+.chip input:checked+span{background:var(--pine);color:var(--pine-ink);border-color:var(--pine)}
+.chip input:focus-visible+span{outline:3px solid var(--sun);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer;min-height:42px;text-decoration:none;color:var(--ink)}
+.btn.primary{background:var(--sun);color:var(--sun-ink);border-color:var(--sun);font-family:var(--font-display);font-size:1.05rem;letter-spacing:.03em;padding:15px 18px;width:100%}
+.btn.pine{background:var(--pine);color:var(--pine-ink);border-color:var(--pine)}
+.btn.sm{padding:6px 10px;min-height:34px;font-size:.82rem}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.stack{display:flex;flex-direction:column;gap:14px}
+.banner{padding:12px 14px;border-radius:12px;font-size:.9rem}
+.banner.warn{background:var(--warnbg);color:var(--ink);border:1px solid var(--warn)}
+.banner.bad{background:var(--badbg);border:1px solid var(--bad)}
+.banner.ok{background:var(--okbg);border:1px solid var(--ok)}
+.muted{color:var(--muted)}
+.small{font-size:.82rem}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:600;background:var(--sky);color:var(--pine)}
+.pill.warn{background:var(--warnbg);color:var(--warn)}
+.pill.bad{background:var(--badbg);color:var(--bad)}
+.pill.ok{background:var(--okbg);color:var(--ok)}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.day>header{padding:16px;background:var(--sky);display:flex;flex-direction:column;gap:8px}
+.day .eyebrow{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.day h3{font-size:1.25rem}
+.stats{display:flex;flex-wrap:wrap;gap:6px 14px;font-variant-numeric:tabular-nums;font-weight:600}
+.wx{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.wx div{min-width:0}.wx b{display:block;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.wx p{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+.adv{padding:0 16px 12px;display:flex;flex-direction:column;gap:6px}
+details.sec{border-top:1px solid var(--line)}
+details.sec>summary{cursor:pointer;padding:13px 16px;font-family:var(--font-display);font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:8px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::after{content:"+";color:var(--muted)}
+details.sec[open]>summary::after{content:"–"}
+.list{display:flex;flex-direction:column;gap:10px;padding:0 16px 16px}
+.place{display:flex;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)}
+.place.sel{border-color:var(--pine);box-shadow:0 0 0 2px var(--pine) inset}
+.place .ph{flex:0 0 92px;height:92px;border-radius:10px;background:var(--sky);object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:.7rem;color:var(--muted);text-align:center;padding:4px}
+.place .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.place h4{margin:0;font:700 .98rem var(--font-display);overflow-wrap:anywhere}
+.place p{margin:0;font-size:.84rem;color:var(--muted);overflow-wrap:anywhere}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.src{font-size:.72rem;color:var(--muted)}
+.mapbox{height:calc(100dvh - 210px);min-height:380px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.pin{min-width:26px;height:26px;border-radius:13px;background:var(--pine);color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font:700 12px var(--font-display);box-shadow:0 1px 4px rgba(0,0,0,.4);padding:0 6px}
+.leaflet-container{font-family:var(--font-body)}
+#load[hidden],#toast[hidden]{display:none!important}
+#load{position:fixed;inset:0;z-index:100;background:rgba(10,20,15,.72);display:flex;align-items:center;justify-content:center;padding:20px}
+#load .box{background:var(--surface);border-radius:16px;padding:22px;max-width:420px;width:100%}
+.bar{height:8px;background:var(--sky);border-radius:99px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;background:var(--sun);width:0;transition:width .3s}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:120;font-size:.88rem;max-width:90vw}
+.layers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center}
+.sourcebox li{margin:4px 0}
+@media print{
+  .tabbar,.top,.no-print,#v-crear,#v-mapa,#v-guard,.btn,.actions{display:none!important}
+  body{background:#fff;color:#000;padding:0}.day{break-inside:avoid;border-color:#999}
+  details.sec .list{display:flex}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand">Autocaravana<small>Travel Planner</small></div>
+    <button class="btn sm no-print" id="themeBtn" type="button">Tema</button>
+  </div>
+  <nav class="tabbar" id="tabs" aria-label="Secciones">
+    <button data-view="crear" aria-current="true">Crear viaje</button>
+    <button data-view="itin">Itinerario</button>
+    <button data-view="mapa">Mapa</button>
+    <button data-view="guard">Guardados</button>
+  </nav>
+
+  <main>
+  <!-- CREAR -->
+  <section id="v-crear" class="stack">
+    <div class="hero">
+      <h1>Planifica tu ruta en autocaravana</h1>
+      <p>Indica salida, destino y tus límites de conducción. La app reparte el viaje por días y busca dónde dormir, qué visitar, dónde comer y qué tiempo hará.</p>
+    </div>
+    <div id="msg" class="stack" aria-live="polite"></div>
+    <form id="form" class="card stack" autocomplete="off">
+      <label class="f">Nombre del viaje<input type="text" id="f-name" placeholder="Ej.: Ruta del Camino en autocaravana"></label>
+      <div class="grid">
+        <label class="f">Lugar de salida<input type="text" id="f-orig" placeholder="Ciudad o pueblo"></label>
+        <label class="f">Destino final<input type="text" id="f-dest" placeholder="Ciudad o pueblo"></label>
+      </div>
+      <div class="grid">
+        <label class="f">Fecha de salida<input type="date" id="f-dep"><span class="h" id="f-dep-d"></span></label>
+        <label class="f">Fecha de regreso<input type="date" id="f-ret"><span class="h" id="f-ret-d"></span></label>
+      </div>
+      <label class="chip" style="display:inline-block"><input type="checkbox" id="f-round" checked><span>Volver por el mismo camino (ida y vuelta)</span></label>
+      <div class="grid">
+        <label class="f">Máximo por día (km)<input type="number" id="f-maxkm" min="30" max="1500" value="250" inputmode="numeric"></label>
+        <label class="f">Máximo de conducción (horas)<input type="number" id="f-maxh" min="1" max="12" step="0.5" value="4" inputmode="decimal"></label>
+        <label class="f">Personas<input type="number" id="f-ppl" min="1" max="12" value="2" inputmode="numeric"></label>
+      </div>
+      <div class="grid">
+        <label class="f">Tipo de vehículo
+          <select id="f-veh"><option value="perfilada">Autocaravana perfilada</option><option value="capuchina">Capuchina</option><option value="integral">Integral</option><option value="camper">Camper</option></select></label>
+        <label class="f">Carreteras
+          <select id="f-road"><option value="rapida">Ruta más rápida</option><option value="peajes">Evitar peajes</option><option value="autopistas">Evitar autopistas</option></select></label>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:.85rem;margin-bottom:8px">Qué te gusta</div>
+        <div class="chips" id="f-int"></div>
+      </div>
+      <button class="btn primary" type="submit" id="genBtn">GENERAR MI VIAJE</button>
+      <button class="btn" type="button" id="diagBtn">Probar conexión con los servicios</button>
+    </form>
+    <details class="card sourcebox">
+      <summary style="cursor:pointer;font-weight:600">De dónde salen los datos y qué límites tienen</summary>
+      <ul class="small muted">
+        <li><b>Ruta y tiempos:</b> OSRM (OpenStreetMap), calculados para coche y aumentados un 15 % para autocaravana. Son estimaciones.</li>
+        <li><b>Áreas, campings, monumentos y restaurantes:</b> OpenStreetMap (Overpass). Hay datos de servicios, tarifa y horario solo cuando alguien los ha escrito en el mapa.</li>
+        <li><b>Valoraciones y fotos de lugares de pernocta:</b> Park4Night no ofrece API pública, así que la app enlaza a su búsqueda con las coordenadas y no muestra puntuaciones propias. Lo mismo ocurre con las puntuaciones de restaurantes (Google Maps, Tripadvisor): se enlazan, no se copian.</li>
+        <li><b>Fotos y descripciones de lugares de interés:</b> Wikipedia, cuando el lugar tiene artículo.</li>
+        <li><b>Tiempo:</b> Open-Meteo (previsión a 16 días). Los avisos oficiales de AEMET requieren clave de API; mientras tanto la app calcula alertas orientativas a partir de viento y lluvia y enlaza a la página oficial de avisos.</li>
+        <li><b>Evitar peajes o autopistas:</b> depende de que el servidor de rutas lo permita; si no puede, la app te lo dice.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- ITINERARIO -->
+  <section id="v-itin" class="stack" hidden></section>
+
+  <!-- MAPA -->
+  <section id="v-mapa" hidden>
+    <div class="layers" id="layers"></div>
+    <div id="map" class="mapbox"></div>
+    <p class="small muted">Mapa © colaboradores de OpenStreetMap. Pulsa un marcador para ver su ficha.</p>
+  </section>
+
+  <!-- GUARDADOS -->
+  <section id="v-guard" class="stack" hidden></section>
+  </main>
+</div>
+
+<div id="load" hidden role="status" aria-live="polite"><div class="box"><h3 id="load-t">Preparando…</h3><p class="muted small" id="load-s"></p><div class="bar"><i id="load-b"></i></div></div></div>
+<div id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+(function(){
+'use strict';
+/* ---------- utilidades ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+async function jget(url,opt,ms){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||25000);
+  try{const r=await fetch(url,{...(opt||{}),signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}
+  catch(e){throw new Error(e.name==='AbortError'?'tiempo agotado':(e.message==='Failed to fetch'||e.message==='Load failed'?'sin conexión o bloqueado':e.message))}
+  finally{clearTimeout(t)}
+}
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayS=()=>ymd(new Date());
+const parse=s=>new Date(s+'T12:00:00');
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const diffDays=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+const longDate=s=>parse(s).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
+const fmtT=m=>{m=Math.round(m);const h=Math.floor(m/60);return h?`${h} h ${pad(m%60)} min`:`${m} min`};
+const hav=(a,b,c,d)=>{const R=6371,t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b);const x=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200)}
+function setLoad(t,s,p){$('#load').hidden=false;$('#load-t').textContent=t;$('#load-s').textContent=s||'';if(p!=null)$('#load-b').style.width=p+'%'}
+const hideLoad=()=>{$('#load').hidden=true};
+
+/* ---------- constantes ---------- */
+const INTERESTS=[['naturaleza','Naturaleza'],['pueblos','Pueblos bonitos'],['patrimonio','Patrimonio'],['playas','Playas'],['montana','Montaña'],['gastronomia','Gastronomía'],['senderismo','Senderismo'],['miradores','Miradores'],['museos','Museos']];
+const IMAP={naturaleza:['nature','viewpoint','peak'],pueblos:['town'],patrimonio:['heritage','museum'],playas:['beach'],montana:['peak','viewpoint','nature'],gastronomia:['market'],senderismo:['nature','peak'],miradores:['viewpoint'],museos:['museum']};
+const KIND_ES={viewpoint:'Mirador',museum:'Museo',heritage:'Patrimonio',nature:'Naturaleza',beach:'Playa',peak:'Montaña',market:'Mercado',town:'Pueblo',attraction:'Atracción'};
+const KIND_T={viewpoint:'20–30 min',museum:'1–2 h',heritage:'45–90 min',nature:'1–2 h',beach:'1–3 h',peak:'3 h o más',market:'45 min',town:'1–2 h',attraction:'30–60 min'};
+const INDOOR=['museum','heritage','market'],OUTDOOR=['viewpoint','nature','beach','peak'];
+const VEH_F={perfilada:1.15,capuchina:1.15,integral:1.15,camper:1.08};
+const WMO={0:'Despejado',1:'Poco nuboso',2:'Nubes y claros',3:'Cubierto',45:'Niebla',48:'Niebla con escarcha',51:'Llovizna débil',53:'Llovizna',55:'Llovizna fuerte',61:'Lluvia débil',63:'Lluvia',65:'Lluvia fuerte',66:'Lluvia helada',67:'Lluvia helada fuerte',71:'Nieve débil',73:'Nieve',75:'Nieve fuerte',77:'Granizo fino',80:'Chubascos débiles',81:'Chubascos',82:'Chubascos fuertes',85:'Chubascos de nieve',86:'Chubascos de nieve fuertes',95:'Tormenta',96:'Tormenta con granizo',99:'Tormenta con granizo fuerte'};
+
+/* ---------- estado ---------- */
+const S={trip:null,view:'crear',map:null,layers:{},cache:{},nameCache:{},lastNomi:0};
+
+/* ---------- red con límites de uso ---------- */
+async function nomi(url){const w=1100-(Date.now()-S.lastNomi);if(w>0)await sleep(w);S.lastNomi=Date.now();return jget(url)}
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+async function overpass(q){
+  let last;
+  for(let i=0;i<4;i++){
+    try{
+      const j=await jget(OVP[i%2],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+      return j.elements||[];
+    }catch(e){last=e;await sleep(1500*(i+1))}
+  }
+  throw last;
+}
+async function geocode(q){
+  let e1,e2;
+  try{
+    const j=await nomi(`https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=es&q=${encodeURIComponent(q)}`);
+    if(j.length)return{name:j[0].display_name.split(',')[0].trim(),lat:+j[0].lat,lon:+j[0].lon};
+  }catch(e){e1=e}
+  try{
+    const j=await jget(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.split(',')[0])}&count=1&language=es&format=json`);
+    if(j.results&&j.results.length)return{name:j.results[0].name,lat:j.results[0].latitude,lon:j.results[0].longitude};
+    if(!e1)throw new Error(`No encuentro «${q}». Prueba con otro nombre o añade la provincia.`);
+  }catch(e){e2=e}
+  if(e2&&/^No encuentro/.test(e2.message))throw e2;
+  throw new Error(`Falló la búsqueda de «${q}» (${(e1||e2).message})`);
+}
+async function placeName(lat,lon){
+  const k=lat.toFixed(2)+','+lon.toFixed(2);if(S.nameCache[k])return S.nameCache[k];
+  let n='Punto del recorrido';
+  try{const j=await nomi(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=es&lat=${lat}&lon=${lon}`);const a=j.address||{};n=a.city||a.town||a.village||a.municipality||a.county||j.name||n}catch(e){}
+  return S.nameCache[k]=n;
+}
+async function osrm(pts,pref){
+  const c=pts.map(p=>p.lon+','+p.lat).join(';');
+  const base=`https://router.project-osrm.org/route/v1/driving/${c}?overview=full&geometries=geojson&steps=false`;
+  const ex=pref==='peajes'?'&exclude=toll':pref==='autopistas'?'&exclude=motorway':'';
+  if(ex){try{const j=await jget(base+ex);if(j.code==='Ok')return{r:j.routes[0],honored:true}}catch(e){}}
+  let j,last;
+  for(const b of [base,`https://routing.openstreetmap.de/routed-car/route/v1/driving/${c}?overview=full&geometries=geojson&steps=false`]){
+    try{j=await jget(b);if(j.code==='Ok')return{r:j.routes[0],honored:!ex};last=new Error('no hay ruta por carretera entre esos puntos')}catch(e){last=e}
+  }
+  throw new Error('Falló el cálculo de ruta ('+last.message+')');
+}
+
+/* ---------- geometría ---------- */
+function cumul(coords){const c=[0];for(let i=1;i<coords.length;i++)c.push(c[i-1]+hav(coords[i-1][1],coords[i-1][0],coords[i][1],coords[i][0]));return c}
+function pointAt(coords,cum,frac){
+  const t=cum[cum.length-1]*frac;let i=1;while(i<cum.length-1&&cum[i]<t)i++;
+  const a=coords[i-1],b=coords[i],s=cum[i]-cum[i-1]||1,u=Math.min(1,Math.max(0,(t-cum[i-1])/s));
+  return{lat:a[1]+(b[1]-a[1])*u,lon:a[0]+(b[0]-a[0])*u};
+}
+const thin=(c,n=500)=>{if(c.length<=n)return c;const s=c.length/n,o=[];for(let i=0;i<n;i++)o.push(c[Math.floor(i*s)]);o.push(c[c.length-1]);return o};
+
+/* ---------- datos de lugares (OSM + Wikipedia) ---------- */
+function kindOf(t){
+  if(t.tourism==='viewpoint')return'viewpoint';
+  if(t.tourism==='museum'||t.tourism==='gallery')return'museum';
+  if(t.natural==='waterfall'||t.natural==='cave_entrance')return'nature';
+  if(t.natural==='beach')return'beach';
+  if(t.natural==='peak')return'peak';
+  if(t.amenity==='marketplace')return'market';
+  if(t.place)return'town';
+  if(t.historic)return'heritage';
+  return'attraction';
+}
+const cen=e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon});
+async function wiki(tag){
+  const i=tag.indexOf(':');if(i<2)return null;const lang=tag.slice(0,i),title=tag.slice(i+1);
+  if(!/^[a-z-]{2,8}$/.test(lang))return null;
+  const u=`https://${lang}.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages%7Cextracts&exintro=1&explaintext=1&exsentences=2&piprop=thumbnail&pithumbsize=500&titles=${encodeURIComponent(title)}`;
+  const j=await jget(u);const p=Object.values(j.query.pages)[0];
+  return{img:p.thumbnail?.source||null,text:p.extract||null,url:`https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g,'_'))}`};
+}
+async function loadPlace(lat,lon){
+  const key=lat.toFixed(2)+','+lon.toFixed(2);
+  if(S.cache[key])return S.cache[key];
+  const A=`(around:25000,${lat},${lon})`,B=`(around:20000,${lat},${lon})`,C=`(around:4000,${lat},${lon})`;
+  const res={camps:[],acts:[],rest:[],errors:[]};
+  try{
+    const el=await overpass(`[out:json][timeout:30];(nwr["tourism"~"^(caravan_site|camp_site)$"]${A};nwr["amenity"="parking"]["motorhome"~"^(yes|designated)$"]${A};);out center tags 120;`);
+    res.camps=el.map(e=>{const t=e.tags||{},c=cen(e);if(c.lat==null)return null;
+      const type=t.tourism==='caravan_site'?'Área de autocaravanas':t.tourism==='camp_site'?'Camping':'Aparcamiento para autocaravanas';
+      const sv=[];if(t.sanitary_dump_station==='yes'||t.sanitary_dump_station==='designated')sv.push('Vaciado de aguas');if(t.drinking_water==='yes')sv.push('Agua potable');if(t.power_supply==='yes'||t.electricity==='yes')sv.push('Electricidad');if(t.toilets==='yes')sv.push('Aseos');if(t.shower==='yes')sv.push('Duchas');if(t.internet_access==='wlan'||t.internet_access==='yes')sv.push('Wi-Fi');
+      const fee=t.fee==='yes'?(t.charge?'Precio (OSM): '+t.charge:'De pago (importe sin dato)'):t.fee==='no'?'Gratuito (según OSM)':'Precio sin dato';
+      return{id:e.type+e.id,kind:'camp',name:t.name||type+' sin nombre',type,lat:c.lat,lon:c.lon,services:sv,fee,hours:t.opening_hours||(t.seasonal?'Temporada: '+t.seasonal:null),web:t.website||t['contact:website']||null,osm:`https://www.openstreetmap.org/${e.type}/${e.id}`,rank:sv.length+(t.name?1:0)+(t.tourism==='caravan_site'?1.5:0)}}).filter(Boolean);
+  }catch(e){res.errors.push('áreas')}
+  await sleep(700);
+  try{
+    const el=await overpass(`[out:json][timeout:30];(nwr["tourism"~"^(attraction|viewpoint|museum|gallery)$"]["name"]${B};nwr["historic"~"^(castle|monument|ruins|archaeological_site|monastery|church|fort|city_gate)$"]["name"]${B};nwr["natural"~"^(waterfall|beach|peak|cave_entrance)$"]["name"]${B};nwr["amenity"="marketplace"]["name"]${B};nwr["place"~"^(village|town)$"]["wikipedia"]${B};);out center tags 250;`);
+    const seen=new Set();
+    res.acts=el.map(e=>{const t=e.tags||{},c=cen(e);if(c.lat==null||!t.name||seen.has(t.name))return null;seen.add(t.name);
+      return{id:e.type+e.id,kind:kindOf(t),name:t.name,lat:c.lat,lon:c.lon,wikipedia:t.wikipedia||null,fee:t.fee==='no'?'Gratuito (según OSM)':t.charge?'Precio (OSM): '+t.charge:t.fee==='yes'?'De pago (importe sin dato)':null,hours:t.opening_hours||null,web:t.website||null,osm:`https://www.openstreetmap.org/${e.type}/${e.id}`,
+        base:(t.wikipedia?3:0)+(t.wikidata?1:0)+(t.website?.5:0)+(t.opening_hours?.3:0)-hav(lat,lon,c.lat,c.lon)/25}}).filter(Boolean).sort((a,b)=>b.base-a.base).slice(0,24);
+    await Promise.all(res.acts.slice(0,16).map(async a=>{if(!a.wikipedia)return;try{const w=await wiki(a.wikipedia);if(w){a.img=w.img;a.text=w.text;a.wurl=w.url}}catch(e){}}));
+  }catch(e){res.errors.push('lugares de interés')}
+  await sleep(700);
+  try{
+    const el=await overpass(`[out:json][timeout:30];nwr["amenity"="restaurant"]["name"]${C};out center tags 200;`);
+    res.rest=el.map(e=>{const t=e.tags||{},c=cen(e);if(c.lat==null)return null;
+      return{id:e.type+e.id,kind:'rest',name:t.name,lat:c.lat,lon:c.lon,cuisine:t.cuisine?t.cuisine.split(';').map(x=>x.replace(/_/g,' ')).join(', '):null,hours:t.opening_hours||null,phone:t.phone||t['contact:phone']||null,web:t.website||t['contact:website']||null,osm:`https://www.openstreetmap.org/${e.type}/${e.id}`,
+        rank:(t.cuisine?1.5:0)+(t.website||t['contact:website']?1:0)+(t.opening_hours?1:0)+(t.phone||t['contact:phone']?.5:0)+(t['diet:vegetarian']?.2:0)-hav(lat,lon,c.lat,c.lon)/4}}).filter(Boolean).sort((a,b)=>b.rank-a.rank).slice(0,12);
+  }catch(e){res.errors.push('restaurantes')}
+  return S.cache[key]=res;
+}
+
+/* ---------- tiempo ---------- */
+async function weather(lat,lon,date){
+  const dd=diffDays(todayS(),date);
+  if(dd<0)return{na:true,reason:'Fecha pasada'};
+  if(dd>15)return{na:true,reason:'Faltan más de 16 días: aún no hay previsión disponible. Se podrá actualizar a partir de '+longDate(addDays(date,-15))+'.'};
+  try{
+    const j=await jget(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max&hourly=cloud_cover&timezone=auto&start_date=${date}&end_date=${date}`);
+    const d=j.daily,h=j.hourly?.cloud_cover||[];
+    const w={code:d.weather_code[0],tmax:d.temperature_2m_max[0],tmin:d.temperature_2m_min[0],pp:d.precipitation_probability_max[0],mm:d.precipitation_sum[0],wind:d.wind_speed_10m_max[0],gust:d.wind_gusts_10m_max[0],cloud:h.length?Math.round(h.reduce((a,b)=>a+b,0)/h.length):null,ahead:dd,at:new Date().toISOString()};
+    return w;
+  }catch(e){return{na:true,reason:'No se pudo consultar Open-Meteo ahora.'}}
+}
+const reliab=dd=>dd<=3?['Previsión fiable','ok']:dd<=7?['Previsión aceptable','']:['Previsión provisional','warn'];
+function advice(w){
+  if(!w||w.na)return[];const a=[];
+  if(w.pp>=60||w.mm>=5)a.push(['Día de lluvia: se priorizan museos, patrimonio y mercados. Vigila el firme de áreas sin asfaltar.','warn']);
+  else if(w.pp<30&&w.mm<1)a.push(['Buen tiempo: se priorizan miradores, naturaleza y playas.','ok']);
+  if(w.gust>=80)a.push(['Rachas de '+Math.round(w.gust)+' km/h: viento muy fuerte. Un vehículo alto puede ser peligroso; valora retrasar la salida o cambiar de ruta.','bad']);
+  else if(w.gust>=60)a.push(['Rachas de '+Math.round(w.gust)+' km/h: conduce con cuidado y aparca de cara al viento.','warn']);
+  if(w.mm>=25||w.code>=95)a.push(['Alerta orientativa por tormenta o lluvia intensa (cálculo propio, no es un aviso oficial). Consulta AEMET.','bad']);
+  if(w.tmin<=0)a.push(['Mínima bajo cero: protege el depósito de agua y las tuberías.','warn']);
+  return a;
+}
+function rainy(w){return w&&!w.na&&(w.pp>=60||w.mm>=5)}
+function dry(w){return w&&!w.na&&w.pp<40&&w.mm<2}
+
+/* ---------- planificación ---------- */
+function readForm(){
+  return{name:$('#f-name').value.trim(),orig:$('#f-orig').value.trim(),dest:$('#f-dest').value.trim(),dep:$('#f-dep').value,ret:$('#f-ret').value,round:$('#f-round').checked,
+    maxkm:+$('#f-maxkm').value,maxh:+$('#f-maxh').value,ppl:+$('#f-ppl').value,veh:$('#f-veh').value,road:$('#f-road').value,interests:$$('#f-int input:checked').map(i=>i.value)};
+}
+function fillForm(f){
+  $('#f-name').value=f.name||'';$('#f-orig').value=f.orig||'';$('#f-dest').value=f.dest||'';$('#f-dep').value=f.dep||'';$('#f-ret').value=f.ret||'';
+  $('#f-round').checked=!!f.round;$('#f-maxkm').value=f.maxkm||250;$('#f-maxh').value=f.maxh||4;$('#f-ppl').value=f.ppl||2;$('#f-veh').value=f.veh||'perfilada';$('#f-road').value=f.road||'rapida';
+  $$('#f-int input').forEach(i=>i.checked=(f.interests||[]).includes(i.value));dayLabels();
+}
+function validate(f){
+  if(!f.orig||!f.dest)return'Indica el lugar de salida y el destino.';
+  if(!f.dep||!f.ret)return'Indica las fechas de salida y de regreso.';
+  if(diffDays(f.dep,f.ret)<0)return'La fecha de regreso no puede ser anterior a la de salida.';
+  if(!(f.maxkm>=30)||!(f.maxh>=1))return'Revisa los límites diarios de kilómetros y horas.';
+  return null;
+}
+function msg(html,cls){$('#msg').innerHTML=html?`<div class="banner ${cls||'warn'}">${html}</div>`:''}
+
+async function generate(allowOver){
+  const f=readForm(),err=validate(f);
+  if(err){msg(esc(err),'bad');return}
+  msg('');$('#genBtn').disabled=true;
+  try{
+    setLoad('Buscando origen y destino…','',4);
+    const O=await geocode(f.orig),D=await geocode(f.dest);
+    setLoad('Calculando la ruta…','',12);
+    const {r,honored}=await osrm([O,D],f.road);
+    const vf=VEH_F[f.veh]||1.15;
+    const km=r.distance/1000,hrs=r.duration*vf/3600;
+    const days=diffDays(f.dep,f.ret)+1,legs=f.round?2:1;
+    const need=Math.max(Math.ceil(km/f.maxkm),Math.ceil(hrs/f.maxh),1);
+    if(need*legs>days&&!allowOver){
+      hideLoad();$('#genBtn').disabled=false;
+      const o2=Math.max(1,Math.floor(days/legs));
+      msg(`<b>Con tus límites no cabe el viaje.</b> La ruta mide ${Math.round(km)} km (${fmtT(hrs*60)} de conducción) y necesitas ${need*legs} días, pero entre las fechas tienes ${days}.<div class="row" style="margin-top:10px"><button class="btn pine" id="overBtn" type="button">Superar mi límite diario (≈ ${Math.round(km/o2)} km/día)</button><span class="small">o cambia las fechas o los límites y vuelve a generar.</span></div>`,'warn');
+      $('#overBtn').onclick=()=>generate(true);return;
+    }
+    const o=(need*legs>days)?Math.max(1,Math.floor(days/legs)):need;
+    const stay=Math.max(0,days-o*legs);
+    const coords=r.geometry.coordinates,cum=cumul(coords);
+    const pt=frac=>pointAt(coords,cum,frac);
+    // secuencia de días
+    const seq=[];
+    const P=i=>i>=o?D:pt(i/o), Q=j=>j>=o?O:pt(1-j/o);
+    for(let i=1;i<=o;i++)seq.push({type:'out',to:i===o?{...D}:P(i),i});
+    for(let k=1;k<=stay;k++)seq.push({type:'stay',to:{...D},i:k});
+    if(f.round)for(let j=1;j<=o;j++)seq.push({type:'ret',to:j===o?{...O}:Q(j),i:j});
+    // nombres
+    let step=0;const tot=seq.length;
+    for(const d of seq){
+      setLoad('Poniendo nombre a las paradas…',`Parada ${++step} de ${tot}`,14+step/tot*10);
+      if(d.type==='stay'||d.to.name)continue;
+      if(d.to.lat===D.lat&&d.to.lon===D.lon){d.to.name=D.name;continue}
+      if(d.to.lat===O.lat&&d.to.lon===O.lon){d.to.name=O.name;continue}
+      d.to.name=await placeName(d.to.lat,d.to.lon);
+    }
+    // fechas y estructura
+    const trip={id:'t'+Date.now(),form:f,O,D,honored,vf,over:need*legs>days,days:[],created:Date.now()};
+    seq.forEach((d,n)=>{d.n=n+1;d.date=addDays(f.dep,n);d.last=(n===seq.length-1)});
+    // lugares y tiempo
+    const used=new Set();
+    let s2=0;
+    for(const d of seq){
+      s2++;setLoad('Buscando dónde dormir, qué ver y dónde comer…',`${d.to.name} · día ${d.n} de ${tot}`,25+s2/tot*55);
+      const P1=await loadPlace(d.to.lat,d.to.lon);
+      d.weather=await weather(d.to.lat,d.to.lon,d.date);
+      d.errors=P1.errors;
+      const nights=P1.camps.map(c=>({...c,dist:hav(d.to.lat,d.to.lon,c.lat,c.lon)})).sort((a,b)=>(b.rank-b.dist/6)-(a.rank-a.dist/6)).slice(0,5);
+      d.night={opts:d.last?[]:nights,sel:0};
+      d.acts=rankActs(P1.acts,d.weather,f.interests,used).map(a=>({...a,on:true}));
+      d.rest={opts:P1.rest.slice(0,5),sel:0};
+      trip.days.push(d);
+    }
+    S.trip=trip;
+    setLoad('Ajustando la ruta a las zonas de pernocta…','',88);
+    await recalc(true);
+    store.set('atp.last',slim(trip));
+    hideLoad();$('#genBtn').disabled=false;
+    renderItin();setView('itin');
+    if(!honored&&f.road!=='rapida')toast('El servidor de rutas no pudo evitar '+(f.road==='peajes'?'peajes':'autopistas')+'; revisa la ruta en tu navegador.');
+  }catch(e){
+    if(e&&/sin conexión|bloqueado|tiempo agotado|Falló/.test(e.message||'')){
+      if(await generateWithClaude(f))return;
+    }
+    hideLoad();$('#genBtn').disabled=false;
+    msg('No se pudo generar el viaje: '+esc(e.message||e)+'. Comprueba la conexión y vuelve a intentarlo.','bad');
+  }
+}
+async function generateWithClaude(f){
+  let sample=null;
+  try{sample=window.claude&&window.claude.use?await window.claude.use('sample'):null}catch(e){}
+  if(!sample)return false;
+  const D=diffDays(f.dep,f.ret)+1;
+  setLoad('No hay conexión con los servicios en vivo','Claude está preparando una propuesta con sus conocimientos. Puede tardar hasta un minuto.',35);
+  const prompt=`Eres un experto en viajes en autocaravana por España y Europa. Prepara un itinerario realista y devuélvelo SOLO como JSON válido, sin texto alrededor.
+Viaje: salida en "${f.orig}", destino "${f.dest}". Salida ${f.dep}, regreso ${f.ret} (${D} días en total). ${f.round?'Ida y vuelta: el regreso a la salida va incluido.':'Solo ida.'}
+Límites por día: máximo ${f.maxkm} km y ${f.maxh} horas de conducción (no los superes). Vehículo: ${f.veh}. Personas: ${f.ppl}. Carreteras: ${f.road==='peajes'?'evitar peajes':f.road==='autopistas'?'evitar autopistas':'ruta más rápida'}. Intereses: ${f.interests.join(', ')||'variados'}.
+Reglas estrictas: el array "days" debe tener EXACTAMENTE ${D} elementos, uno por día en orden. Cada "type" es "out" (ida), "stay" (día en destino) o "ret" (regreso). Usa solo lugares que existan de verdad y que conozcas con seguridad; no inventes valoraciones, precios ni horarios. Si no conoces un área o camping concreto, propón solo el pueblo y deja "night" vacío. Coordenadas aproximadas con 3 decimales. "kind" de cada actividad: viewpoint, museum, heritage, nature, beach, peak, market, town o attraction. El último día no necesita "night".
+Formato:
+{"origin":{"name":"","lat":0,"lon":0},"dest":{"name":"","lat":0,"lon":0},"days":[{"type":"out","to":{"name":"","lat":0,"lon":0},"km":0,"hours":0,"night":[{"name":"","type":"Área de autocaravanas|Camping|Aparcamiento","lat":0,"lon":0}],"acts":[{"name":"","kind":"heritage","lat":0,"lon":0,"desc":"una frase"}],"rest":[{"name":"","cuisine":"","lat":0,"lon":0}]}]}
+Máximo 3 opciones de "night", 4 "acts" y 3 "rest" por día.`;
+  try{
+    const j=await sample.json(prompt,{modelTier:'default'});
+    const fin=x=>Number.isFinite(+x)&&x!==null&&x!=='';
+    const pt=(o,fb)=>({name:String((o&&o.name)||(fb&&fb.name)||'Lugar'),lat:fin(o&&o.lat)?+o.lat:fb.lat,lon:fin(o&&o.lon)?+o.lon:fb.lon});
+    if(!j||!j.origin||!j.dest||!Array.isArray(j.days)||j.days.length!==D)throw new Error('respuesta incompleta');
+    const O=pt(j.origin),Dd=pt(j.dest);
+    if(![O.lat,O.lon,Dd.lat,Dd.lon].every(Number.isFinite))throw new Error('coordenadas no válidas');
+    const wx={na:true,reason:'Sin conexión con el servicio del tiempo en esta vista. Abre la app en tu navegador fuera de Claude para ver la previsión real.'};
+    const trip={id:'t'+Date.now(),form:f,O,D:Dd,honored:true,vf:1.15,ai:true,days:[],created:Date.now()};
+    j.days.forEach((x,i)=>{
+      const to=pt(x.to,Dd),last=i===D-1;
+      const keep=(arr,n)=>(Array.isArray(arr)?arr:[]).slice(0,n).filter(a=>a&&a.name);
+      const d={n:i+1,date:addDays(f.dep,i),type:['out','stay','ret'].includes(x.type)?x.type:'out',to,km:Math.max(0,+x.km||0),min:Math.max(0,(+x.hours||0)*60),last,weather:wx,errors:[]};
+      d.night={opts:last?[]:keep(x.night,3).map((a,k)=>{const q=pt(a,to);return{id:'n'+i+'_'+k,kind:'camp',name:String(a.name),type:String(a.type||'Zona de pernocta sugerida'),lat:q.lat,lon:q.lon,services:[],fee:'Precio sin dato',hours:null,web:null,osm:null,dist:hav(to.lat,to.lon,q.lat,q.lon)}}),sel:0};
+      d.acts=keep(x.acts,5).map((a,k)=>{const q=pt(a,to);return{id:'a'+i+'_'+k,kind:KIND_ES[a.kind]?a.kind:'attraction',name:String(a.name),lat:q.lat,lon:q.lon,text:a.desc?String(a.desc):null,on:true}});
+      d.rest={opts:keep(x.rest,3).map((a,k)=>{const q=pt(a,to);return{id:'r'+i+'_'+k,kind:'rest',name:String(a.name),lat:q.lat,lon:q.lon,cuisine:a.cuisine?String(a.cuisine):null,hours:null,phone:null,web:null}}),sel:0};
+      trip.days.push(d);
+    });
+    trip.geom=[[O.lon,O.lat],...trip.days.map(d=>[d.to.lon,d.to.lat])];
+    S.trip=trip;store.set('atp.last',slim(trip));
+    hideLoad();$('#genBtn').disabled=false;renderItin();setView('itin');
+  }catch(e){
+    hideLoad();$('#genBtn').disabled=false;
+    const c=e&&e.code;
+    msg(c==='not_granted'?'Has rechazado el permiso para que Claude prepare el viaje. Sin él, esta vista no puede generar nada; abre la app fuera de Claude para usar los servicios reales.':'Claude no pudo preparar el viaje ('+esc((e&&(e.message||e.code))||'error')+'). Inténtalo de nuevo.','bad');
+  }
+  return true;
+}
+function rankActs(list,w,interests,used){
+  const want=new Set(interests.flatMap(i=>IMAP[i]||[]));
+  const sc=list.filter(a=>!used.has(a.id)).map(a=>{let s=a.base+(want.has(a.kind)?2:0);
+    if(rainy(w)){if(INDOOR.includes(a.kind))s+=2;if(OUTDOOR.includes(a.kind))s-=1.5}
+    else if(dry(w)){if(OUTDOOR.includes(a.kind))s+=1.5}
+    return{a,s}}).sort((x,y)=>y.s-x.s).slice(0,6).map(x=>x.a);
+  sc.forEach(a=>used.add(a.id));return sc;
+}
+function nightPt(d){const o=d.night&&d.night.opts[d.night.sel];return o?{lat:o.lat,lon:o.lon}:{lat:d.to.lat,lon:d.to.lon}}
+async function recalc(quiet){
+  const t=S.trip,f=t.form,vf=t.vf;
+  if(t.ai)return;
+  const out=t.days.filter(d=>d.type==='out'),ret=t.days.filter(d=>d.type==='ret');
+  const geoms=[];
+  async function leg(days,start,end,rev){
+    const pts=[start,...days.slice(0,-1).map(nightPt),end];
+    const {r,honored}=await osrm(pts,f.road);if(!honored&&f.road!=='rapida')t.honored=false;
+    days.forEach((d,i)=>{const l=r.legs[i];d.km=l.distance/1000;d.min=l.duration*vf/60});
+    geoms.push(r.geometry.coordinates);
+  }
+  try{
+    await leg(out,t.O,t.D);
+    if(ret.length)await leg(ret,t.D,t.O);
+    t.days.filter(d=>d.type==='stay').forEach(d=>{d.km=0;d.min=0});
+    t.geom=thin(geoms.flat(),700);
+    if(!quiet)toast('Ruta recalculada');
+  }catch(e){if(!quiet)toast('No se pudo recalcular la ruta');}
+}
+const slim=t=>JSON.parse(JSON.stringify(t));
+
+/* ---------- vistas ---------- */
+function setView(v){
+  S.view=v;
+  ['crear','itin','mapa','guard'].forEach(k=>$('#v-'+k).hidden=(k!==v));
+  $$('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===v?'true':'false'));
+  if(v==='itin')renderItin();if(v==='mapa')renderMap();if(v==='guard')renderSaved();
+  window.scrollTo(0,0);
+}
+function fromOf(i){
+  const t=S.trip,d=t.days[i];if(i===0)return{name:t.O.name,lat:t.O.lat,lon:t.O.lon};
+  const p=t.days[i-1],o=p.night&&p.night.opts[p.night.sel];
+  return o?{name:o.name,lat:o.lat,lon:o.lon}:{name:p.to.name,lat:p.to.lat,lon:p.to.lon};
+}
+const fkey=p=>p.kind+':'+p.lat.toFixed(4)+','+p.lon.toFixed(4);
+const isFav=p=>!!store.get('atp.favs',{})[fkey(p)];
+const p4n=(lat,lon)=>`https://park4night.com/es/search?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&z=13`;
+const gmapsQ=p=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}%20${p.lat},${p.lon}`;
+function navLinks(a,b){
+  const g=`https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${a.lat},${a.lon}&destination=${b.lat},${b.lon}`;
+  const ap=`https://maps.apple.com/?saddr=${a.lat},${a.lon}&daddr=${b.lat},${b.lon}&dirflg=d`;
+  return`<a class="btn sm" target="_blank" rel="noopener" href="${g}">Google Maps</a><a class="btn sm" target="_blank" rel="noopener" href="${ap}">Apple Maps</a>`;
+}
+function wxHtml(w){
+  if(!w)return'';
+  if(w.na)return`<div class="adv" style="padding-top:12px"><span class="pill warn">Sin previsión</span><span class="small muted">${esc(w.reason)}</span></div>`;
+  const [rl,rc]=reliab(w.ahead);
+  return`<div class="wx">
+   <div><b>Tiempo</b><p>${esc(WMO[w.code]||'—')}</p></div>
+   <div><b>Temperatura</b><p>${Math.round(w.tmin)}° / ${Math.round(w.tmax)}°</p></div>
+   <div><b>Lluvia</b><p>${w.pp??'—'} % · ${(w.mm??0).toFixed(1)} mm</p></div>
+   <div><b>Viento</b><p>${Math.round(w.wind)} · rachas ${Math.round(w.gust)} km/h</p></div>
+   <div><b>Nubosidad</b><p>${w.cloud==null?'—':w.cloud+' %'}</p></div>
+   <div><b>Fiabilidad</b><p><span class="pill ${rc}">${rl}</span></p></div></div>
+   <div class="adv">${advice(w).map(([m,c])=>`<div class="banner ${c}">${esc(m)}</div>`).join('')}
+   <span class="src">Fuente: Open-Meteo. Avisos oficiales: <a target="_blank" rel="noopener" href="https://www.aemet.es/es/eltiempo/prediccion/avisos">AEMET</a>.</span></div>`;
+}
+function nightHtml(d,i){
+  if(d.last)return'<div class="list"><p class="muted small" style="margin:0">Último día del viaje: no hace falta pernoctar.</p></div>';
+  if(!d.night.opts.length)return`<div class="list"><div class="banner warn">No hay áreas ni campings registrados en OpenStreetMap cerca de ${esc(d.to.name)}. Búscalos en <a target="_blank" rel="noopener" href="${p4n(d.to.lat,d.to.lon)}">Park4Night</a>.</div></div>`;
+  return`<div class="list">${d.night.opts.map((o,k)=>`<div class="place ${k===d.night.sel?'sel':''}">
+   <div class="ph">Sin foto<br>disponible</div>
+   <div class="bd"><h4>${esc(o.name)}</h4>
+    <div class="tags"><span class="pill">${esc(o.type)}</span><span class="pill">${o.dist.toFixed(1)} km de ${esc(d.to.name)}</span></div>
+    <p>${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}</p>
+    <p>${o.services.length?esc(o.services.join(' · ')):'Servicios sin datos en OSM'}</p>
+    <p>${esc(o.fee)} · ${o.hours?'Horario/temporada: '+esc(o.hours):'Sin datos de apertura: confirma antes de ir'}</p>
+    <p>Valoraciones: no disponibles aquí, consúltalas en Park4Night.</p>
+    <div class="row actions">${k===d.night.sel?'<span class="pill ok">Elegida</span>':`<button class="btn sm pine" data-a="night" data-d="${i}" data-k="${k}" type="button">Dormir aquí</button>`}
+     <a class="btn sm" target="_blank" rel="noopener" href="${p4n(o.lat,o.lon)}">Park4Night</a>
+     ${o.web?`<a class="btn sm" target="_blank" rel="noopener" href="${esc(o.web)}">Web</a>`:''}
+     ${o.osm?`<a class="btn sm" target="_blank" rel="noopener" href="${o.osm}">OSM</a>`:`<a class="btn sm" target="_blank" rel="noopener" href="${gmapsQ(o)}">Mapa</a>`}
+     <button class="btn sm" data-a="fav" data-d="${i}" data-g="night" data-k="${k}" type="button">${isFav({...o,kind:'camp'})?'★ Favorito':'☆ Favorito'}</button></div>
+    <span class="src">${S.trip.ai?'Sugerencia de Claude, sin verificar':'Fuente: OpenStreetMap'}</span></div></div>`).join('')}</div>`;
+}
+function actsHtml(d,i){
+  const base=d.night&&d.night.opts[d.night.sel]?d.night.opts[d.night.sel]:d.to;
+  if(!d.acts.length)return'<div class="list"><p class="muted small" style="margin:0">No se han encontrado lugares de interés con nombre en esta zona.</p></div>';
+  return`<div class="list">${d.acts.map((a,k)=>`<div class="place" style="${a.on?'':'opacity:.55'}">
+   ${a.img?`<img class="ph" loading="lazy" alt="${esc(a.name)}" src="${esc(a.img)}">`:'<div class="ph">Sin foto disponible</div>'}
+   <div class="bd"><h4>${esc(a.name)}</h4>
+   <div class="tags"><span class="pill">${KIND_ES[a.kind]}</span><span class="pill">${hav(base.lat,base.lon,a.lat,a.lon).toFixed(1)} km de donde dormimos</span></div>
+   ${a.text?`<p>${esc(a.text)}</p>`:''}
+   <p>Visita orientativa: ${KIND_T[a.kind]} · ${a.fee?esc(a.fee):'Entrada: sin dato'} · ${a.hours?'Horario: '+esc(a.hours):'Horario: sin dato en OSM'}</p>
+   <div class="row actions"><button class="btn sm" data-a="acton" data-d="${i}" data-k="${k}" type="button">${a.on?'Quitar':'Incluir'}</button>
+    <button class="btn sm" aria-label="Subir" data-a="actup" data-d="${i}" data-k="${k}" type="button">↑</button><button class="btn sm" aria-label="Bajar" data-a="actdn" data-d="${i}" data-k="${k}" type="button">↓</button>
+    ${a.wurl?`<a class="btn sm" target="_blank" rel="noopener" href="${esc(a.wurl)}">Wikipedia</a>`:''}
+    <a class="btn sm" target="_blank" rel="noopener" href="${gmapsQ(a)}">Opiniones en Google</a>
+    <button class="btn sm" data-a="fav" data-d="${i}" data-g="acts" data-k="${k}" type="button">${isFav(a)?'★':'☆'}</button></div>
+   <span class="src">${S.trip.ai?'Sugerencia de Claude, sin verificar':'Fuente: OpenStreetMap'+(a.wurl?' · Wikipedia':'')}</span></div></div>`).join('')}</div>`;
+}
+function restHtml(d,i){
+  if(!d.rest.opts.length)return'<div class="list"><p class="muted small" style="margin:0">No hay restaurantes registrados en OpenStreetMap cerca de esta parada.</p></div>';
+  const base=d.night&&d.night.opts[d.night.sel]?d.night.opts[d.night.sel]:d.to;
+  return`<div class="list">${d.rest.opts.map((r,k)=>`<div class="place ${k===d.rest.sel?'sel':''}">
+   <div class="ph">Sin foto disponible</div>
+   <div class="bd"><h4>${esc(r.name)}</h4>
+   <div class="tags"><span class="pill">${esc(r.cuisine||'Cocina sin dato')}</span><span class="pill">${hav(base.lat,base.lon,r.lat,r.lon).toFixed(1)} km</span></div>
+   <p>Puntuación, opiniones y precio: no disponibles aquí; consúltalos en Google Maps o Tripadvisor.</p>
+   <p>${r.hours?'Horario: '+esc(r.hours):'Horario sin dato'}${r.phone?' · Tel. '+esc(r.phone):''}</p>
+   <div class="row actions">${k===d.rest.sel?'<span class="pill ok">Elegido</span>':`<button class="btn sm pine" data-a="rest" data-d="${i}" data-k="${k}" type="button">Elegir</button>`}
+    <a class="btn sm" target="_blank" rel="noopener" href="${gmapsQ(r)}">Google Maps</a>
+    <a class="btn sm" target="_blank" rel="noopener" href="https://www.tripadvisor.es/Search?q=${encodeURIComponent(r.name)}">Tripadvisor</a>
+    ${r.web?`<a class="btn sm" target="_blank" rel="noopener" href="${esc(r.web)}">Web</a>`:''}</div>
+   <span class="src">${S.trip.ai?'Sugerencia de Claude, sin verificar':'Fuente: OpenStreetMap'}</span></div></div>`).join('')}</div>`;
+}
+function renderItin(){
+  const el=$('#v-itin'),t=S.trip;
+  if(!t){el.innerHTML='<div class="card"><h2>Aún no hay viaje</h2><p class="muted">Crea uno en la pestaña «Crear viaje» o abre uno guardado.</p></div>';return}
+  const f=t.form,totKm=t.days.reduce((a,d)=>a+(d.km||0),0),totMin=t.days.reduce((a,d)=>a+(d.min||0),0);
+  const over=t.days.some(d=>d.km>f.maxkm+0.5);
+  let h=`<div class="card stack"><div><h2>${esc(f.name||t.O.name+' → '+t.D.name)}</h2>
+   <p class="muted" style="margin:4px 0 0">${longDate(f.dep)} – ${longDate(f.ret)} · ${t.days.length} días · ${f.ppl} ${f.ppl===1?'persona':'personas'} · ${Math.round(totKm)} km · ${fmtT(totMin)} al volante</p></div>
+   ${t.ai?`<div class="banner warn"><b>Propuesta de Claude, sin datos en vivo.</b> No hay conexión con los servicios de rutas, lugares y tiempo, así que kilómetros, tiempos, áreas, lugares y restaurantes son estimaciones basadas en conocimiento general y pueden contener errores. Comprueba cada sitio en Park4Night o Google Maps antes de ir. No hay previsión meteorológica. Para datos reales, abre esta app en tu navegador fuera de Claude.</div>`:''}
+   ${over?`<div class="banner warn">Hay jornadas que superan tu máximo de ${f.maxkm} km. Las has autorizado al aceptar el aviso, o cambiaste una zona de pernocta. Revisa las etiquetas rojas.</div>`:''}
+   ${t.honored===false&&f.road!=='rapida'?`<div class="banner warn">El servidor de rutas no pudo ${f.road==='peajes'?'evitar peajes':'evitar autopistas'}. Verifica el trazado en tu app de navegación.</div>`:''}
+   <div class="row actions"><button class="btn pine" data-a="save" type="button">Guardar viaje</button>${t.ai?'':'<button class="btn" data-a="recalc" type="button">Recalcular ruta</button><button class="btn" data-a="wxrefresh" type="button">Actualizar previsión</button>'}<button class="btn" data-a="pdf" type="button">Exportar a PDF</button><button class="btn" data-a="share" type="button">Compartir</button>
+   ${navLinks(t.O,t.D)}</div>
+   <span class="small muted">Tiempos de conducción estimados con un +${Math.round((t.vf-1)*100)} % sobre coche. Rutas: OSRM / OpenStreetMap.</span></div>`;
+  t.days.forEach((d,i)=>{
+    const fr=fromOf(i),nt=nightPt(d),dest=d.type==='stay'?null:nt;
+    const label=d.type==='stay'?`DÍA ${d.n} · ${esc(t.D.name.toUpperCase())}`:`DÍA ${d.n} · ${esc(fr.name.toUpperCase())} → ${esc(d.to.name.toUpperCase())}`;
+    const tag=d.type==='out'?'Ida':d.type==='ret'?'Regreso':'Día en destino';
+    h+=`<article class="day"><header><div class="eyebrow">${longDate(d.date)} · ${tag}</div><h3>${label}</h3>
+     <div class="stats"><span>${d.type==='stay'?'Sin ruta: día libre en destino':Math.round(d.km)+' km'}</span>${d.type==='stay'?'':`<span>${fmtT(d.min)} de conducción</span>`}
+     ${d.type!=='stay'&&d.km>f.maxkm+0.5?'<span class="pill bad">Supera tu máximo diario</span>':''}${d.type!=='stay'&&d.min>f.maxh*60+1?'<span class="pill bad">Supera tus horas</span>':''}</div>
+     ${d.type!=='stay'?`<div class="row actions">${navLinks(fr,dest)}</div>`:''}</header>
+     ${wxHtml(d.weather)}
+     <details class="sec" ${d.last?'':'open'}><summary>Dónde dormir</summary>${nightHtml(d,i)}</details>
+     <details class="sec"><summary>Qué visitar (${d.acts.filter(a=>a.on).length})</summary>${actsHtml(d,i)}</details>
+     <details class="sec"><summary>Dónde comer</summary>${restHtml(d,i)}</details>
+     ${d.errors&&d.errors.length?`<div class="adv" style="padding-top:10px"><span class="pill warn">Sin datos de: ${esc(d.errors.join(', '))}</span><span class="small muted">El servicio no respondió. Pulsa «Actualizar previsión» o regenera el viaje en unos minutos.</span></div>`:''}
+    </article>`;
+  });
+  el.innerHTML=h;
+}
+
+/* ---------- acciones del itinerario ---------- */
+let rc;
+function afterNightChange(){if(S.trip.ai)return;clearTimeout(rc);rc=setTimeout(async()=>{setLoad('Recalculando la ruta…','',60);await recalc();hideLoad();renderItin()},200)}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,t=S.trip,i=+b.dataset.d,k=+b.dataset.k;
+  if(a==='night'){t.days[i].night.sel=k;renderItin();afterNightChange()}
+  else if(a==='rest'){t.days[i].rest.sel=k;renderItin()}
+  else if(a==='acton'){t.days[i].acts[k].on=!t.days[i].acts[k].on;renderItin()}
+  else if(a==='actup'&&k>0){const x=t.days[i].acts;[x[k-1],x[k]]=[x[k],x[k-1]];renderItin()}
+  else if(a==='actdn'&&k<t.days[i].acts.length-1){const x=t.days[i].acts;[x[k+1],x[k]]=[x[k],x[k+1]];renderItin()}
+  else if(a==='fav'){
+    const g=b.dataset.g,p=g==='night'?{...t.days[i].night.opts[k],kind:'camp'}:{...t.days[i].acts[k]};
+    const fv=store.get('atp.favs',{}),key=fkey(p);if(fv[key])delete fv[key];else fv[key]={kind:p.kind,name:p.name,lat:p.lat,lon:p.lon,type:p.type||KIND_ES[p.kind]};
+    store.set('atp.favs',fv);renderItin();
+  }
+  else if(a==='save')saveTrip();
+  else if(a==='recalc'){setLoad('Recalculando la ruta…','',50);await recalc();hideLoad();renderItin()}
+  else if(a==='wxrefresh'){
+    setLoad('Actualizando la previsión…','',50);
+    for(const d of t.days)d.weather=await weather(d.to.lat,d.to.lon,d.date);
+    hideLoad();renderItin();toast('Previsión actualizada');
+  }
+  else if(a==='pdf'){setView('itin');$$('details.sec').forEach(x=>x.open=true);setTimeout(()=>window.print(),150)}
+  else if(a==='share')shareTrip();
+  else if(a==='open'){const tr=store.get('atp.trips',[]).find(x=>x.id===b.dataset.id);if(tr){S.trip=tr;setView('itin')}}
+  else if(a==='edit'){const tr=store.get('atp.trips',[]).find(x=>x.id===b.dataset.id);if(tr){fillForm(tr.form);setView('crear');toast('Edita los datos y pulsa Generar')}}
+  else if(a==='dup'){const l=store.get('atp.trips',[]),tr=l.find(x=>x.id===b.dataset.id);if(tr){const c=slim(tr);c.id='t'+Date.now();c.form.name=(c.form.name||'Viaje')+' (copia)';l.unshift(c);store.set('atp.trips',l);renderSaved();toast('Viaje duplicado')}}
+  else if(a==='del'){store.set('atp.trips',store.get('atp.trips',[]).filter(x=>x.id!==b.dataset.id));renderSaved()}
+  else if(a==='delfav'){const fv=store.get('atp.favs',{});delete fv[b.dataset.key];store.set('atp.favs',fv);renderSaved()}
+});
+function saveTrip(){
+  const l=store.get('atp.trips',[]),t=slim(S.trip),ix=l.findIndex(x=>x.id===t.id);
+  if(ix>=0)l[ix]=t;else l.unshift(t);
+  toast(store.set('atp.trips',l)?'Viaje guardado en este dispositivo':'No se pudo guardar (almacenamiento lleno o bloqueado)');
+}
+async function shareTrip(){
+  const t=S.trip,f=t.form;
+  const txt=[`${f.name||t.O.name+' → '+t.D.name}`,`${longDate(f.dep)} – ${longDate(f.ret)}`,'',...t.days.map((d,i)=>{const fr=fromOf(i),o=d.night&&d.night.opts[d.night.sel];return`Día ${d.n} (${longDate(d.date)}): ${d.type==='stay'?'En '+t.D.name:fr.name+' → '+d.to.name+' · '+Math.round(d.km)+' km'}${o?'\n  Noche: '+o.name+' ('+o.lat.toFixed(5)+', '+o.lon.toFixed(5)+')':''}`})].join('\n');
+  try{if(navigator.share){await navigator.share({title:f.name||'Mi viaje',text:txt});return}}catch(e){if(e&&e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(txt);toast('Itinerario copiado al portapapeles')}catch(e){toast('No se pudo copiar automáticamente')}
+}
+function renderSaved(){
+  const l=store.get('atp.trips',[]),fv=store.get('atp.favs',{}),el=$('#v-guard');
+  el.innerHTML=`<h2>Viajes guardados</h2>`+(l.length?l.map(t=>`<div class="card stack"><div><h3>${esc(t.form.name||t.O.name+' → '+t.D.name)}</h3><p class="muted small" style="margin:4px 0 0">${esc(t.O.name)} → ${esc(t.D.name)} · ${longDate(t.form.dep)} · ${t.days.length} días</p></div>
+   <div class="row"><button class="btn pine sm" data-a="open" data-id="${t.id}" type="button">Abrir</button><button class="btn sm" data-a="edit" data-id="${t.id}" type="button">Editar</button><button class="btn sm" data-a="dup" data-id="${t.id}" type="button">Duplicar</button><button class="btn sm" data-a="del" data-id="${t.id}" type="button">Borrar</button></div></div>`).join(''):'<div class="card muted">Todavía no has guardado ningún viaje. Los viajes guardados se pueden consultar sin conexión en este dispositivo (sin mapa).</div>')
+   +`<h2 style="margin-top:10px">Favoritos</h2>`+(Object.keys(fv).length?Object.entries(fv).map(([k,p])=>`<div class="card row" style="justify-content:space-between"><div><b>${esc(p.name)}</b><div class="small muted">${esc(p.type||'')} · ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</div></div><div class="row"><a class="btn sm" target="_blank" rel="noopener" href="${p4n(p.lat,p.lon)}">Park4Night</a><a class="btn sm" target="_blank" rel="noopener" href="${gmapsQ(p)}">Mapa</a><button class="btn sm" data-a="delfav" data-key="${esc(k)}" type="button">Quitar</button></div></div>`).join(''):'<div class="card muted">Marca lugares con la estrella para tenerlos aquí.</div>');
+}
+
+/* ---------- mapa ---------- */
+const LAYER_DEF=[['route','Ruta','#1f5d4a'],['night','Dormir','#1f5d4a'],['camp','Áreas y campings','#2f9e6e'],['act','Qué visitar','#d9622b'],['rest','Restaurantes','#b3372b']];
+function dotIcon(c){return L.divIcon({className:'',html:`<div class="dot" style="background:${c}"></div>`,iconSize:[14,14],iconAnchor:[7,7],popupAnchor:[0,-8]})}
+function svgMap(t,box){
+  $('#layers').innerHTML='';
+  const items=[],route=[[t.O.lat,t.O.lon,t.O.name,'S'],...t.days.map(d=>[d.to.lat,d.to.lon,d.to.name,'T'])];
+  t.days.forEach(d=>{(d.night.opts||[]).forEach((o,k)=>items.push([o.lat,o.lon,o.name,k===d.night.sel?'N':'n']));d.acts.filter(a=>a.on).forEach(a=>items.push([a.lat,a.lon,a.name,'A']));const r=d.rest.opts[d.rest.sel];if(r)items.push([r.lat,r.lon,r.name,'R'])});
+  const all=[...route,...items];
+  const lats=all.map(x=>x[0]),lons=all.map(x=>x[1]),mid=(Math.min(...lats)+Math.max(...lats))/2,k=Math.cos(mid*Math.PI/180);
+  const minX=Math.min(...lons)*k,maxX=Math.max(...lons)*k,minY=Math.min(...lats),maxY=Math.max(...lats);
+  const W=640,H=420,m=40,sc=Math.min((W-2*m)/((maxX-minX)||1),(H-2*m)/((maxY-minY)||1));
+  const X=lon=>m+(lon*k-minX)*sc,Y=lat=>H-m-(lat-minY)*sc;
+  const col={S:'#2f7d4f',T:'var(--pine)',N:'var(--pine)',n:'#2f9e6e',A:'var(--sun)',R:'var(--bad)'};
+  const dot=(x,i)=>`<a href="${gmapsQ({name:x[2],lat:x[0],lon:x[1]})}" target="_blank" rel="noopener"><circle cx="${X(x[1]).toFixed(1)}" cy="${Y(x[0]).toFixed(1)}" r="${'ST'.includes(x[3])?7:'N'===x[3]?6:4}" fill="${col[x[3]]}" stroke="var(--surface)" stroke-width="2"><title>${esc(x[2])}</title></circle></a>`;
+  const lab=route.map(x=>`<text x="${(X(x[1])+9).toFixed(1)}" y="${(Y(x[0])-8).toFixed(1)}" font-size="12" font-weight="600" fill="var(--ink)">${esc(x[2])}</text>`).join('');
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Esquema de la ruta" style="background:var(--sky)"><polyline fill="none" stroke="var(--pine)" stroke-width="3" stroke-dasharray="6 5" points="${route.map(x=>X(x[1]).toFixed(1)+','+Y(x[0]).toFixed(1)).join(' ')}"/>${items.map(dot).join('')}${route.map(dot).join('')}${lab}</svg>`;
+  box.insertAdjacentHTML('afterend','<p class="small muted" id="svgnote">Esquema sin mapa de fondo (no hay conexión a los mapas desde esta vista). Línea recta entre paradas. Pulsa un punto para abrirlo en Google Maps. Verde oscuro: paradas y noches · naranja: visitas · rojo: comida.</p>');
+}
+function renderMap(){
+  const t=S.trip,box=$('#map');
+  const old=$('#svgnote');if(old)old.remove();
+  if(t&&t.ai){svgMap(t,box);return}
+  if(typeof L==='undefined'){box.innerHTML='<div class="banner warn" style="margin:12px">No se pudo cargar el mapa (Leaflet). Comprueba la conexión.</div>';return}
+  if(!S.map){S.map=L.map('map',{zoomControl:true}).setView([40.4,-3.7],6);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(S.map)}
+  setTimeout(()=>S.map.invalidateSize(),50);
+  Object.values(S.layers).forEach(g=>g.remove());S.layers={};
+  $('#layers').innerHTML='';
+  if(!t){return}
+  LAYER_DEF.forEach(([k,n])=>{S.layers[k]=L.layerGroup().addTo(S.map);
+    const lb=document.createElement('label');lb.className='chip';lb.innerHTML=`<input type="checkbox" checked data-l="${k}"><span>${n}</span>`;$('#layers').appendChild(lb)});
+  $$('#layers input').forEach(i=>i.onchange=()=>{const g=S.layers[i.dataset.l];i.checked?g.addTo(S.map):g.remove()});
+  const all=[];
+  if(t.geom){const pl=L.polyline(t.geom.map(c=>[c[1],c[0]]),{color:'#1f5d4a',weight:5,opacity:.85}).addTo(S.layers.route);all.push(...pl.getLatLngs())}
+  const pop=(n,sub,link)=>`<b>${esc(n)}</b><br>${esc(sub||'')}${link?`<br><a target="_blank" rel="noopener" href="${link}">Más información</a>`:''}`;
+  L.marker([t.O.lat,t.O.lon],{icon:L.divIcon({className:'',html:'<div class="pin" style="background:#2f7d4f">Salida</div>',iconSize:null})}).bindPopup(pop('Salida: '+t.O.name)).addTo(S.layers.night);
+  L.marker([t.D.lat,t.D.lon],{icon:L.divIcon({className:'',html:'<div class="pin" style="background:#b3372b">Destino</div>',iconSize:null})}).bindPopup(pop('Destino: '+t.D.name)).addTo(S.layers.night);
+  t.days.forEach((d,i)=>{
+    (d.night?.opts||[]).forEach((o,k)=>{
+      if(k===d.night.sel){L.marker([o.lat,o.lon],{icon:L.divIcon({className:'',html:`<div class="pin">${d.n}</div>`,iconSize:null})}).bindPopup(pop(`Noche del día ${d.n}: ${o.name}`,o.type+' · '+o.services.join(', '),p4n(o.lat,o.lon))).addTo(S.layers.night);all.push([o.lat,o.lon])}
+      else L.marker([o.lat,o.lon],{icon:dotIcon('#2f9e6e')}).bindPopup(pop(o.name,o.type,p4n(o.lat,o.lon))).addTo(S.layers.camp);
+    });
+    d.acts.filter(a=>a.on).forEach(a=>L.marker([a.lat,a.lon],{icon:dotIcon('#d9622b')}).bindPopup(pop(a.name,KIND_ES[a.kind]+' · día '+d.n,a.wurl||gmapsQ(a))).addTo(S.layers.act));
+    const r=d.rest.opts[d.rest.sel];if(r)L.marker([r.lat,r.lon],{icon:dotIcon('#b3372b')}).bindPopup(pop(r.name,'Restaurante · día '+d.n,gmapsQ(r))).addTo(S.layers.rest);
+  });
+  if(all.length)S.map.fitBounds(L.latLngBounds(all),{padding:[24,24]});
+}
+
+/* ---------- inicio ---------- */
+function dayLabels(){
+  const l=(i,o)=>{const v=$(i).value;$(o).textContent=v?longDate(v):''};
+  l('#f-dep','#f-dep-d');l('#f-ret','#f-ret-d');
+}
+function init(){
+  $('#f-int').innerHTML=INTERESTS.map(([v,n])=>`<label class="chip"><input type="checkbox" value="${v}" ${['naturaleza','pueblos','patrimonio'].includes(v)?'checked':''}><span>${n}</span></label>`).join('');
+  const t0=todayS();$('#f-dep').value=addDays(t0,3);$('#f-ret').value=addDays(t0,8);$('#f-dep').min=t0;
+  $('#f-orig').value='Logroño';$('#f-dest').value='León';$('#f-name').value='Logroño – León';
+  dayLabels();$('#f-dep').onchange=$('#f-ret').onchange=dayLabels;
+  $('#diagBtn').onclick=async()=>{
+    msg('Comprobando servicios…','ok');
+    const T=[['Búsqueda de lugares (Nominatim)',()=>jget('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=Logro%C3%B1o',null,12000)],
+     ['Búsqueda alternativa (Open-Meteo)',()=>jget('https://geocoding-api.open-meteo.com/v1/search?name=Logro%C3%B1o&count=1',null,12000)],
+     ['Rutas (OSRM)',()=>jget('https://router.project-osrm.org/route/v1/driving/-2.45,42.46;-3.7,42.35?overview=false',null,12000)],
+     ['Tiempo (Open-Meteo)',()=>jget('https://api.open-meteo.com/v1/forecast?latitude=42.4&longitude=-2.4&daily=weather_code&timezone=auto&forecast_days=1',null,12000)],
+     ['Lugares (Overpass)',()=>jget(OVP[0],{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent('[out:json];node(42.46,-2.45,42.47,-2.44);out 1;')},15000)],
+     ['Mapa (Leaflet)',async()=>{if(typeof L==='undefined')throw new Error('no cargado')}]];
+    const out=[];for(const [n,f] of T){try{await f();out.push('✔ '+esc(n))}catch(e){out.push('✘ '+esc(n)+': '+esc(e.message))}}
+    const bad=out.some(x=>x[0]==='✘');
+    msg(out.join('<br>')+(bad&&out.every(x=>x[0]==='✘')?'<br><br>Ningún servicio responde: abre el archivo desde un navegador normal (Safari/Chrome) alojado en Netlify o GitHub Pages; dentro de la vista previa de claude.ai las llamadas externas están bloqueadas. Si pulsas «Generar mi viaje» aquí, Claude preparará una propuesta sin datos en vivo.':''),bad?'warn':'ok');
+  };
+  $('#form').addEventListener('submit',e=>{e.preventDefault();generate(false)});
+  $$('#tabs button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+  $('#themeBtn').onclick=()=>{const r=document.documentElement,dk=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=dk?'light':'dark'};
+  const last=store.get('atp.last',null);
+  if(last){S.trip=last;msg('Tienes un viaje reciente: <a href="#" id="lastLink">abrirlo</a>.','ok');$('#lastLink').onclick=e=>{e.preventDefault();setView('itin')}}
+  window.__atp={S,generate,recalc,renderItin};
+}
+init();
+})();
+</script>
+</body>
+</html>
